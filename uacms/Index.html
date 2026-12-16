@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      background: #f3f5f9;
+      color: #202124;
+    }
+
+    .container { max-width: 1100px; margin: auto; }
+
+    .card {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 8px #0001;
+    }
+
+    input, button {
+      padding: 12px;
+      margin: 5px 0;
+      border-radius: 7px;
+      border: 1px solid #ddd;
+      font-size: 14px;
+    }
+
+    input { width: 100%; }
+
+    button {
+      background: #1967d2;
+      color: white;
+      border: 0;
+      cursor: pointer;
+    }
+
+    button.secondary { background: #5f6368; }
+    button:disabled { opacity: .5; }
+
+    .hidden { display: none; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+    }
+
+    .stat {
+      background: #f5f7fa;
+      padding: 16px;
+      border-radius: 9px;
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 26px;
+      margin-top: 8px;
+    }
+
+    .status { font-weight: bold; overflow-wrap: anywhere; }
+
+    .online { color: #188038; }
+    .offline { color: #d93025; }
+    .unknown { color: #5f6368; }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 600px;
+    }
+
+    th, td {
+      padding: 12px;
+      border-bottom: 1px solid #eee;
+      text-align: left;
+      font-size: 13px;
+    }
+
+    th { background: #f5f7fa; }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 15px;
+    }
+
+    .message { font-size: 13px; color: #5f6368; }
+
+    .notice li { font-size: 13px; margin-bottom: 6px; }
+
+    @media (max-width: 600px) {
+      body { padding: 10px; }
+      .card { padding: 14px; }
+    }
+  </style>
+</head>
+
+<body>
+<div class="container">
+
+  <div class="card">
+    <h2>UACMS</h2>
+    <p>User Activity &amp; Connectivity Monitoring System</p>
+  </div>
+
+  <div id="loading" class="card">Checking your Google account...</div>
+
+  <div id="denied" class="card hidden">
+    <p id="deniedText"></p>
+  </div>
+
+  <!-- USER PANEL -->
+  <div id="userPanel" class="hidden">
+
+    <div class="card">
+      <h3>My session</h3>
+      <p>Signed in as <strong id="displayName"></strong></p>
+
+      <p>Status:</p>
+      <h2 id="userStatus" class="status unknown">NOT STARTED</h2>
+
+      <p id="networkMessage" class="message"></p>
+
+      <button id="startBtn" onclick="startSession()">Start session</button>
+      <button id="stopBtn" class="secondary hidden" onclick="stopSession()">
+        End session
+      </button>
+
+      <p class="message">
+        Keep this page open while working, and end your session before
+        closing it. Closing the page without ending the session is
+        recorded as a gap in signal.
+      </p>
+    </div>
+
+    <div class="card notice">
+      <h3>What this page records</h3>
+      <ul>
+        <li>While your session is running, this page sends a signal every
+          <span id="heartbeatSeconds">30</span> seconds with your work email,
+          the time, and your browser's estimate of your connection type
+          (for example "4g").</li>
+        <li>It records when you start and end a session, and any gap of more
+          than <span id="offlineMinutes">3</span> minutes with no signal.</li>
+        <li>A gap can be caused by a network problem, your computer going to
+          sleep, the page being closed, or a power cut. The system cannot
+          tell which.</li>
+        <li>It does not record keystrokes, mouse movements, screen content,
+          other apps or websites, or your location.</li>
+        <li>Only the system administrators can see these records. They are
+          deleted after <span id="retentionDays">90</span> days.</li>
+        <li>Questions about this monitoring: contact the Data Protection
+          Officer.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ADMIN PANEL -->
+  <div id="adminPanel" class="hidden">
+
+    <div class="card">
+      <h3>Administrator Dashboard</h3>
+      <p class="message">
+        A status shows whether the page is sending signals. It does not
+        show whether someone is working, and a disconnection has no known
+        cause.
+      </p>
+
+      <div class="grid">
+        <div class="stat">Online <strong id="countOnline">0</strong></div>
+        <div class="stat">Disconnected <strong id="countOffline">0</strong></div>
+        <div class="stat">Signed out <strong id="countSignedOut">0</strong></div>
+        <div class="stat">Not started <strong id="countNotStarted">0</strong></div>
+        <div class="stat">Total users <strong id="countTotal">0</strong></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Registered users</h3>
+
+      <input id="searchUser"
+        placeholder="Search by name or email"
+        oninput="renderUsers()">
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Status</th>
+              <th>Last signal</th>
+              <th>Connection</th>
+            </tr>
+          </thead>
+          <tbody id="userRows"></tbody>
+        </table>
+      </div>
+      <p id="dashboardMessage" class="message"></p>
+    </div>
+
+    <div class="tabs">
+      <button onclick="showHistory('gaps')">Disconnections</button>
+      <button onclick="showHistory('logs')">Activity logs</button>
+    </div>
+
+    <div id="historyPanel" class="card hidden">
+      <h3 id="historyTitle">History</h3>
+      <div class="table-wrap">
+        <table>
+          <thead id="historyHead"></thead>
+          <tbody id="historyRows"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  let session = null;
+  let running = false;
+  let heartbeatTimer = null;
+  let users = [];
+
+  function el(id) { return document.getElementById(id); }
+  function show(id) { el(id).classList.remove('hidden'); }
+  function hide(id) { el(id).classList.add('hidden'); }
+  function setText(id, value) { el(id).textContent = value; }
+
+  function deny(text) {
+    hide('loading');
+    setText('deniedText', text);
+    show('denied');
+  }
+
+  google.script.run
+    .withSuccessHandler(init)
+    .withFailureHandler(e => deny(e.message))
+    .getSession();
+
+  function init(s) {
+    session = s;
+    hide('loading');
+
+    if (!s.isUser && !s.isAdmin) {
+      return deny('Your account (' + s.email + ') is not registered ' +
+        'for monitoring. Contact your supervisor if you think it should be.');
+    }
+
+    if (s.isUser) {
+      setText('displayName', s.name + ' (' + s.email + ')');
+      setText('heartbeatSeconds', Math.round(s.heartbeatMs / 1000));
+      setText('offlineMinutes', s.offlineMinutes);
+      setText('retentionDays', s.retentionDays);
+      show('userPanel');
+    }
+
+    if (s.isAdmin) {
+      show('adminPanel');
+      refreshDashboard();
+      setInterval(refreshDashboard, 15000);
+    }
+  }
+
+  // USER SESSION
+  function startSession() {
+    running = true;
+    hide('startBtn');
+    show('stopBtn');
+
+    setUserStatus('CONNECTING...');
+    sendHeartbeat();
+
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(sendHeartbeat, session.heartbeatMs);
+  }
+
+  function stopSession() {
+    running = false;
+    clearInterval(heartbeatTimer);
+
+    el('stopBtn').disabled = true;
+    setText('networkMessage', 'Ending session...');
+
+    google.script.run
+      .withSuccessHandler(function() {
+        setUserStatus('SIGNED OUT');
+        setText('networkMessage', 'Session ended.');
+        el('stopBtn').disabled = false;
+        hide('stopBtn');
+        show('startBtn');
+      })
+      .withFailureHandler(function(e) {
+        setText('networkMessage',
+          'Could not end the session: ' + e.message + ' Try again.');
+        el('stopBtn').disabled = false;
+      })
+      .endSession();
+  }
+
+  function sendHeartbeat() {
+    if (!running) return;
+
+    if (!navigator.onLine) {
+      setUserStatus('CONNECTION LOST');
+      return;
+    }
+
+    google.script.run
+      .withSuccessHandler(function(result) {
+        if (!running) return;
+        setUserStatus(result.status);
+        setText('networkMessage', 'Connected to monitoring server.');
+      })
+      .withFailureHandler(function(e) {
+        if (!running) return;
+        setUserStatus('SERVER UNREACHABLE');
+        setText('networkMessage', e.message + ' Retrying...');
+      })
+      .heartbeat(navigator.connection
+        ? navigator.connection.effectiveType
+        : 'Unknown');
+  }
+
+  function setUserStatus(status) {
+    const s = el('userStatus');
+    s.textContent = status;
+    s.className = 'status ' + statusClass(status);
+  }
+
+  function statusClass(status) {
+    if (status === 'ONLINE') return 'online';
+    if (status === 'SIGNED OUT' || status === 'NOT STARTED' ||
+        status === 'CONNECTING...') return 'unknown';
+    return 'offline';
+  }
+
+  window.addEventListener('offline', function() {
+    if (!running) return;
+    setUserStatus('CONNECTION LOST');
+    setText('networkMessage',
+      'Your device reports that internet connectivity is unavailable.');
+  });
+
+  window.addEventListener('online', function() {
+    if (!running) return;
+    setUserStatus('RECONNECTING...');
+    sendHeartbeat();
+  });
+
+  // ADMIN DASHBOARD
+  function refreshDashboard() {
+    google.script.run
+      .withSuccessHandler(function(data) {
+        users = data;
+        setText('dashboardMessage', '');
+        renderUsers();
+      })
+      .withFailureHandler(function(e) {
+        setText('dashboardMessage', 'Could not refresh: ' + e.message);
+      })
+      .getDashboardData();
+  }
+
+  function renderUsers() {
+    const query = el('searchUser').value.toLowerCase();
+    const tbody = el('userRows');
+    tbody.innerHTML = '';
+
+    const counts = { ONLINE: 0, DISCONNECTED: 0, 'SIGNED OUT': 0, 'NOT STARTED': 0 };
+
+    users.forEach(function(u) {
+      if (counts[u.status] !== undefined) counts[u.status]++;
+
+      if (!u.userId.toLowerCase().includes(query) &&
+          !u.name.toLowerCase().includes(query)) return;
+
+      const row = document.createElement('tr');
+
+      [u.name + ' (' + u.userId + ')', u.status,
+       formatAgo(u.lastSeen), u.connection || '-'
+      ].forEach(function(value, index) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        if (index === 1) cell.className = statusClass(value);
+        row.appendChild(cell);
+      });
+
+      tbody.appendChild(row);
+    });
+
+    setText('countOnline', counts.ONLINE);
+    setText('countOffline', counts.DISCONNECTED);
+    setText('countSignedOut', counts['SIGNED OUT']);
+    setText('countNotStarted', counts['NOT STARTED']);
+    setText('countTotal', users.length);
+  }
+
+  function formatAgo(timestamp) {
+    if (!timestamp) return 'Never';
+
+    const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+
+    if (seconds < 60) return seconds + ' sec ago';
+    if (seconds < 3600) return Math.floor(seconds / 60) + ' min ago';
+    if (seconds < 86400) return Math.floor(seconds / 3600) + ' hours ago';
+    return new Date(timestamp).toLocaleString();
+  }
+
+  function formatDate(timestamp) {
+    return timestamp ? new Date(timestamp).toLocaleString() : '-';
+  }
+
+  function formatDuration(seconds) {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    return h + 'h ' + m + 'm ' + s + 's';
+  }
+
+  function showHistory(type) {
+    show('historyPanel');
+
+    const isGaps = type === 'gaps';
+    const columns = isGaps
+      ? ['User', 'Last signal', 'Signal resumed', 'Gap', 'Classification']
+      : ['Time', 'User', 'Event', 'Details'];
+
+    setText('historyTitle', isGaps ? 'Disconnections' : 'Activity logs');
+
+    const head = el('historyHead');
+    head.innerHTML = '';
+    const headRow = document.createElement('tr');
+    columns.forEach(function(c) {
+      const th = document.createElement('th');
+      th.textContent = c;
+      headRow.appendChild(th);
+    });
+    head.appendChild(headRow);
+
+    setRowsMessage('Loading...', columns.length);
+
+    const success = function(data) {
+      if (!data.length) return setRowsMessage('No records yet.', columns.length);
+
+      const tbody = el('historyRows');
+      tbody.innerHTML = '';
+
+      data.forEach(function(r) {
+        const values = isGaps
+          ? [r.userId, formatDate(r.disconnected), formatDate(r.reconnected),
+             formatDuration(r.duration), r.classification]
+          : [formatDate(r.timestamp), r.userId, r.event, r.details];
+
+        const tr = document.createElement('tr');
+        values.forEach(function(value) {
+          const td = document.createElement('td');
+          td.textContent = value;
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    };
+
+    const failure = function(e) {
+      setRowsMessage(e.message, columns.length);
+    };
+
+    const runner = google.script.run
+      .withSuccessHandler(success)
+      .withFailureHandler(failure);
+
+    if (isGaps) runner.getDisconnections();
+    else runner.getActivityLogs();
+  }
+
+  function setRowsMessage(text, colspan) {
+    const tbody = el('historyRows');
+    tbody.innerHTML = '';
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = colspan;
+    td.textContent = text;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+</script>
+</body>
+</html>
