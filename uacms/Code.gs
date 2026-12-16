@@ -1,19 +1,14 @@
-/********************************************************
- UACMS - USER ACTIVITY & CONNECTIVITY MONITORING SYSTEM
- Google Apps Script backend
-
- Sign-in uses each person's Google Workspace account.
- No passwords, access keys or PINs are collected or stored.
-
- Deploy as a web app with:
-   Execute as:     Me
-   Who has access: Anyone within flipside.ai
-
- Who is monitored: rows in the "Users" sheet
-   (email, name, Enabled = TRUE).
- Who can see the dashboard: Project Settings >
-   Script Properties > ADMIN_EMAILS (comma-separated).
-*********************************************************/
+// UACMS - USER ACTIVITY & CONNECTIVITY MONITORING SYSTEM
+// Google Apps Script backend
+// Sign-in uses each person's Google Workspace account.
+// No passwords, access keys or PINs are collected or stored.
+// Deploy as a web app with:
+// Execute as:     Me
+// Who has access: Anyone within flipside.ai
+// Who is monitored: rows in the "Users" sheet
+// (email, name, Enabled = TRUE).
+// Who can see the dashboard: Project Settings >
+// Script Properties > ADMIN_EMAILS (comma-separated).
 
 const CONFIG = {
   DOMAIN: 'flipside.ai',
@@ -38,11 +33,9 @@ const STATUS = {
 const GAP_CLASSIFICATION =
   'No signal - cause unknown (network, computer asleep, page closed or power)';
 
-/* ------------------------------------------------------
-   OWNER-ONLY: run once from the Apps Script editor.
-   Safe to run again; it also upgrades the old version's
-   sheets and removes the stored access-key hashes.
------------------------------------------------------- */
+// OWNER-ONLY: run once from the Apps Script editor.
+// Safe to run again; it also upgrades the old version's
+// sheets and removes the stored access-key hashes.
 function setupMonitoring() {
   requireOwner_(false);
 
@@ -94,7 +87,7 @@ function setupMonitoring() {
   return 'UACMS set up. Admins: ' + props.getProperty('ADMIN_EMAILS');
 }
 
-/* OWNER-ONLY / daily trigger: delete history past the retention period. */
+// OWNER-ONLY / daily trigger: delete history past the retention period.
 function purgeOldRecords() {
   requireOwner_(true);
 
@@ -119,11 +112,9 @@ function purgeOldRecords() {
   });
 }
 
-/* ------------------------------------------------------
-   Called from the web page.
------------------------------------------------------- */
+// Called from the web page.
 
-/* Who is viewing the page, and what they may see. */
+// Who is viewing the page, and what they may see.
 function getSession() {
   const email = currentEmail_();
   const user = findUser_(email);
@@ -139,7 +130,7 @@ function getSession() {
   };
 }
 
-/* Signal from a running session. */
+// Signal from a running session.
 function heartbeat(connection) {
   const user = requireUser_();
   const connectionType = String(connection || 'Unknown').slice(0, 20);
@@ -181,7 +172,7 @@ function heartbeat(connection) {
   });
 }
 
-/* The user ended their session (not counted as a disconnection). */
+// The user ended their session (not counted as a disconnection).
 function endSession() {
   const user = requireUser_();
 
@@ -199,7 +190,7 @@ function endSession() {
   });
 }
 
-/* Admin: current status of every enabled user. */
+// Admin: current status of every enabled user.
 function getDashboardData() {
   requireAdmin_();
 
@@ -246,7 +237,7 @@ function getDashboardData() {
     });
 }
 
-/* Admin: recent gaps in signal. */
+// Admin: recent gaps in signal.
 function getDisconnections() {
   requireAdmin_();
 
@@ -262,7 +253,7 @@ function getDisconnections() {
   }));
 }
 
-/* Admin: recent events. */
+// Admin: recent events.
 function getActivityLogs() {
   requireAdmin_();
 
@@ -282,12 +273,10 @@ function doGet() {
     .setTitle('UACMS - Activity Monitoring');
 }
 
-/* ------------------------------------------------------
-   Private helpers. Names ending in _ can't be called
-   from the web page.
------------------------------------------------------- */
+// Private helpers. Names ending in _ can't be called
+// from the web page.
 
-/* The signed-in Google account of the person viewing the page. */
+// The signed-in Google account of the person viewing the page.
 function currentEmail_() {
   const email = normalize_(Session.getActiveUser().getEmail());
 
@@ -316,10 +305,8 @@ function requireAdmin_() {
   return email;
 }
 
-/*
- Allows the script owner (running from the editor) and, when
- allowNoUser is true, time-based triggers. Blocks web page visitors.
-*/
+// Allows the script owner (running from the editor) and, when
+// allowNoUser is true, time-based triggers. Blocks web page visitors.
 function requireOwner_(allowNoUser) {
   const active = normalize_(Session.getActiveUser().getEmail());
   const owner = normalize_(Session.getEffectiveUser().getEmail());
