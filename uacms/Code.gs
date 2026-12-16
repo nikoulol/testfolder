@@ -69,6 +69,7 @@ function setupMonitoring() {
 
   // Remove data the previous version kept and this one doesn't need.
   removeColumn_(ss.getSheetByName(CONFIG.USERS), 'Access Key Hash');
+  removeColumn_(ss.getSheetByName(CONFIG.USERS), 'Password');
   removeColumn_(ss.getSheetByName(CONFIG.MONITORING), 'Last Active');
 
   const props = PropertiesService.getScriptProperties();
