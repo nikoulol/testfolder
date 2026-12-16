@@ -26,6 +26,7 @@ const CONFIG = {
 const STATUS = {
   ONLINE: 'ONLINE',
   DISCONNECTED: 'DISCONNECTED',
+  ON_BREAK: 'ON BREAK',
   SIGNED_OUT: 'SIGNED OUT',
   NOT_STARTED: 'NOT STARTED'
 };
@@ -149,7 +150,7 @@ function heartbeat(connection) {
       const lastSeen = toTime_(found.values[1]);
       const oldStatus = String(found.values[2]);
 
-      if (oldStatus === STATUS.SIGNED_OUT) {
+      if (oldStatus === STATUS.SIGNED_OUT || oldStatus === STATUS.ON_BREAK) {
         log_(user.email, 'STARTED', 'Session started');
 
       } else if (lastSeen !== null &&
@@ -190,6 +191,53 @@ function endSession() {
   });
 }
 
+// The user starts a break. The page stops sending signals until the
+// break ends, so time on break is never recorded as a disconnection.
+function startBreak() {
+  const user = requireUser_();
+
+  return withLock_(() => {
+    const sheet = db_().getSheetByName(CONFIG.MONITORING);
+    const found = findMonitoringRow_(sheet, user.email);
+
+    if (!found) throw new Error('Start a session first.');
+
+    // Last Seen holds the break start time while on break.
+    sheet.getRange(found.row, 2, 1, 2)
+      .setValues([[new Date(), STATUS.ON_BREAK]]);
+
+    log_(user.email, 'BREAK STARTED', '');
+    return { status: STATUS.ON_BREAK };
+  });
+}
+
+// The user ends a break and goes back online.
+function endBreak() {
+  const user = requireUser_();
+
+  return withLock_(() => {
+    const sheet = db_().getSheetByName(CONFIG.MONITORING);
+    const found = findMonitoringRow_(sheet, user.email);
+    const now = new Date();
+
+    if (!found) throw new Error('Start a session first.');
+
+    let details = '';
+    if (String(found.values[2]) === STATUS.ON_BREAK) {
+      const started = toTime_(found.values[1]);
+      if (started !== null) {
+        details = 'Break lasted ' +
+          Math.round((now.getTime() - started) / 60000) + ' minutes';
+      }
+    }
+
+    sheet.getRange(found.row, 2, 1, 2).setValues([[now, STATUS.ONLINE]]);
+
+    log_(user.email, 'BREAK ENDED', details);
+    return { status: STATUS.ONLINE };
+  });
+}
+
 // Admin: current status of every enabled user.
 function getDashboardData() {
   requireAdmin_();
@@ -223,6 +271,8 @@ function getDashboardData() {
 
       if (String(record[2]) === STATUS.SIGNED_OUT) {
         status = STATUS.SIGNED_OUT;
+      } else if (String(record[2]) === STATUS.ON_BREAK) {
+        status = STATUS.ON_BREAK;
       } else if (lastSeen === null || now - lastSeen > CONFIG.OFFLINE_MS) {
         status = STATUS.DISCONNECTED;
       }

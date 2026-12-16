@@ -68,6 +68,7 @@
     .status { font-weight: bold; overflow-wrap: anywhere; }
 
     .online { color: #188038; }
+    .break { color: #b06000; }
     .offline { color: #d93025; }
     .unknown { color: #5f6368; }
 
@@ -133,6 +134,8 @@
       <p id="networkMessage" class="message"></p>
 
       <button id="startBtn" onclick="startSession()">Start session</button>
+      <button id="breakBtn" class="hidden" onclick="startBreak()">Start break</button>
+      <button id="endBreakBtn" class="hidden" onclick="endBreak()">End break</button>
       <button id="stopBtn" class="secondary hidden" onclick="stopSession()">
         End session
       </button>
@@ -151,7 +154,7 @@
           <span id="heartbeatSeconds">30</span> seconds with your work email,
           the time, and your browser's estimate of your connection type
           (for example "4g").</li>
-        <li>It records when you start and end a session, and any gap of more
+        <li>It records when you start and end a session or a break, and any gap of more
           than <span id="offlineMinutes">3</span> minutes with no signal.</li>
         <li>A gap can be caused by a network problem, your computer going to
           sleep, the page being closed, or a power cut. The system cannot
@@ -179,6 +182,7 @@
 
       <div class="grid">
         <div class="stat">Online <strong id="countOnline">0</strong></div>
+        <div class="stat">On break <strong id="countBreak">0</strong></div>
         <div class="stat">Disconnected <strong id="countOffline">0</strong></div>
         <div class="stat">Signed out <strong id="countSignedOut">0</strong></div>
         <div class="stat">Not started <strong id="countNotStarted">0</strong></div>
@@ -274,32 +278,82 @@
   }
 
   // USER SESSION
-  function startSession() {
+  // state: 'out' (signed out), 'on' (session running), 'break' (on break)
+  function setButtons(state) {
+    ['startBtn', 'breakBtn', 'endBreakBtn', 'stopBtn'].forEach(function(id) {
+      hide(id);
+      el(id).disabled = false;
+    });
+
+    if (state === 'out') show('startBtn');
+    if (state === 'on') { show('breakBtn'); show('stopBtn'); }
+    if (state === 'break') { show('endBreakBtn'); show('stopBtn'); }
+  }
+
+  function startHeartbeat() {
     running = true;
-    hide('startBtn');
-    show('stopBtn');
-
-    setUserStatus('CONNECTING...');
     sendHeartbeat();
-
     clearInterval(heartbeatTimer);
     heartbeatTimer = setInterval(sendHeartbeat, session.heartbeatMs);
   }
 
-  function stopSession() {
+  function stopHeartbeat() {
     running = false;
     clearInterval(heartbeatTimer);
+  }
 
+  function startSession() {
+    setButtons('on');
+    setUserStatus('CONNECTING...');
+    startHeartbeat();
+  }
+
+  function startBreak() {
+    stopHeartbeat();
+    el('breakBtn').disabled = true;
+    setText('networkMessage', 'Starting break...');
+
+    google.script.run
+      .withSuccessHandler(function() {
+        setButtons('break');
+        setUserStatus('ON BREAK');
+        setText('networkMessage', 'On break. No signals are sent until you end the break.');
+      })
+      .withFailureHandler(function(e) {
+        setText('networkMessage', 'Could not start the break: ' + e.message + ' Try again.');
+        el('breakBtn').disabled = false;
+        startHeartbeat();
+      })
+      .startBreak();
+  }
+
+  function endBreak() {
+    el('endBreakBtn').disabled = true;
+    setText('networkMessage', 'Ending break...');
+
+    google.script.run
+      .withSuccessHandler(function() {
+        setButtons('on');
+        setUserStatus('ONLINE');
+        startHeartbeat();
+      })
+      .withFailureHandler(function(e) {
+        setText('networkMessage', 'Could not end the break: ' + e.message + ' Try again.');
+        el('endBreakBtn').disabled = false;
+      })
+      .endBreak();
+  }
+
+  function stopSession() {
+    stopHeartbeat();
     el('stopBtn').disabled = true;
     setText('networkMessage', 'Ending session...');
 
     google.script.run
       .withSuccessHandler(function() {
+        setButtons('out');
         setUserStatus('SIGNED OUT');
         setText('networkMessage', 'Session ended.');
-        el('stopBtn').disabled = false;
-        hide('stopBtn');
-        show('startBtn');
       })
       .withFailureHandler(function(e) {
         setText('networkMessage',
@@ -341,6 +395,7 @@
 
   function statusClass(status) {
     if (status === 'ONLINE') return 'online';
+    if (status === 'ON BREAK') return 'break';
     if (status === 'SIGNED OUT' || status === 'NOT STARTED' ||
         status === 'CONNECTING...') return 'unknown';
     return 'offline';
@@ -378,7 +433,7 @@
     const tbody = el('userRows');
     tbody.innerHTML = '';
 
-    const counts = { ONLINE: 0, DISCONNECTED: 0, 'SIGNED OUT': 0, 'NOT STARTED': 0 };
+    const counts = { ONLINE: 0, 'ON BREAK': 0, DISCONNECTED: 0, 'SIGNED OUT': 0, 'NOT STARTED': 0 };
 
     users.forEach(function(u) {
       if (counts[u.status] !== undefined) counts[u.status]++;
@@ -401,6 +456,7 @@
     });
 
     setText('countOnline', counts.ONLINE);
+    setText('countBreak', counts['ON BREAK']);
     setText('countOffline', counts.DISCONNECTED);
     setText('countSignedOut', counts['SIGNED OUT']);
     setText('countNotStarted', counts['NOT STARTED']);
